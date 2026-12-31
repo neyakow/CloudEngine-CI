@@ -216,6 +216,7 @@ jobs:
           set -euo pipefail
           cd "$SOURCE_DIR"
           cmake --preset windows-x64 \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCLOUD_BUILD_GRAPHICS=OFF \
             -DCLOUD_BUILD_SAMPLES=OFF \
             -DCLOUD_BUILD_SCRIPTING=OFF \
@@ -232,7 +233,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset windows-x64 --output-on-failure --repeat until-pass:2
+          ctest --preset windows-x64 --output-on-failure
 
   macos:
     name: macos-arm64 / hosted
@@ -290,7 +291,8 @@ jobs:
           cd "$SOURCE_DIR"
           # arm64-only halves the build time on the hosted M-series runner; the
           # universal portability story is exercised by local packaging.
-          args=(-DCMAKE_OSX_ARCHITECTURES=arm64
+          args=(-DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_OSX_ARCHITECTURES=arm64
                 -DCLOUD_BUILD_GRAPHICS=OFF
                 -DCLOUD_BUILD_SAMPLES=OFF
                 -DCLOUD_BUILD_SCRIPTING=OFF
@@ -314,4 +316,4 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset macos-universal --output-on-failure --repeat until-pass:2
+          ctest --preset macos-universal --output-on-failure
