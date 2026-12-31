@@ -137,6 +137,26 @@ jobs:
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: "4"
     steps:
+      - name: Pin LLVM 22 (Windows)
+        # MSVC STL 14.52 on the windows runner refuses the image's bundled LLVM
+        # ("STL1000: Unexpected compiler version, expected Clang 22 or newer"),
+        # and the presets resolve a bare `clang++` from PATH.
+        shell: pwsh
+        run: |
+          $tag = "llvmorg-22.1.0"
+          $asset = "clang+llvm-22.1.0-x86_64-pc-windows-msvc.tar.xz"
+          $root = Join-Path $env:RUNNER_TEMP "llvm-22"
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          $url = "https://github.com/llvm/llvm-project/releases/download/$tag/$asset"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          tar -xf $archive -C $root
+          $bin = Get-ChildItem -Path $root -Recurse -Filter "clang++.exe" |
+            Where-Object { $_.FullName -match "\\bin\\" } | Select-Object -First 1
+          if (-not $bin) { throw "LLVM 22.1.0 clang++.exe not found under $root" }
+          (Split-Path $bin.FullName -Parent) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & clang++ --version
+
       - name: Install age
         run: |
           set -euo pipefail
