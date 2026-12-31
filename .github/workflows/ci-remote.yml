@@ -176,7 +176,7 @@ jobs:
           chmod 600 /tmp/age.key
           mkdir -p "$RUNNER_TEMP/src"
           age -d -i /tmp/age.key /tmp/main.tar.gz.age \
-            | tar -xz -C "$RUNNER_TEMP/src" --strip-components=1
+            | tar --force-local -xz -C "$RUNNER_TEMP/src" --strip-components=1
           rm -f /tmp/age.key /tmp/main.tar.gz.age
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
