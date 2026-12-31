@@ -128,7 +128,6 @@ jobs:
   # the integrity check; the age identity lives in the repo secret.
   windows:
     name: windows-x64 / hosted
-    needs: linux
     if: inputs.run_windows
     runs-on: windows-latest
     timeout-minutes: 150
@@ -217,7 +216,6 @@ jobs:
 
   macos:
     name: macos-arm64 / hosted
-    needs: linux
     if: inputs.run_macos
     runs-on: macos-latest
     timeout-minutes: 150
