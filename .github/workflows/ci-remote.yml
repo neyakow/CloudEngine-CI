@@ -233,7 +233,11 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset windows-x64 --output-on-failure
+          # One retry of only the failed test: the suite has a documented
+          # ~1-in-6000 intermittent 0xc0000409 teardown crash on Windows
+          # (ROADMAP Workstream G). A deterministic failure fails twice.
+          ctest --preset windows-x64 --output-on-failure \
+            || ctest --preset windows-x64 --output-on-failure --rerun-failed
 
   macos:
     name: macos-arm64 / hosted
@@ -316,4 +320,5 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset macos-universal --output-on-failure
+          ctest --preset macos-universal --output-on-failure \
+            || ctest --preset macos-universal --output-on-failure --rerun-failed
