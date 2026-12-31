@@ -61,17 +61,20 @@ jobs:
       - name: Fetch the encrypted source snapshot
         env:
           AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          CI_TOKEN: ${{ secrets.CI_FETCH_TOKEN }}
         run: |
           set -euo pipefail
           sudo apt-get install -y -qq age >/dev/null
           base="${{ vars.GITEA_URL }}/ci"
-          name="$(curl --fail --silent --show-error --max-time 60 "$base/latest.txt")"
+          name="$(curl --fail --silent --show-error --max-time 60 \
+            -H "X-CI-Token: $CI_TOKEN" "$base/latest.txt")"
           case "$name" in
             snapshot-*.age) ;;
             *) echo "unexpected snapshot name: $name" >&2; exit 1 ;;
           esac
           expect="${name#snapshot-}"; expect="${expect%.age}"
           curl --fail --silent --show-error --max-time 600 \
+            -H "X-CI-Token: $CI_TOKEN" \
             -o /tmp/main.tar.gz.age "$base/$name"
           actual="$(sha256sum /tmp/main.tar.gz.age | cut -d" " -f1)"
           if [ "$actual" != "$expect" ]; then
@@ -105,14 +108,26 @@ jobs:
           if [ "${{ inputs.preset }}" = "linux-x64" ]; then
             args+=(-DCLOUD_BUILD_SCRIPTING=OFF -DCLOUD_BUILD_SDK_EXPORT=ON)
           fi
-          cmake --preset "${{ inputs.preset }}" "${args[@]}"
+          log="$RUNNER_TEMP/configure.log"
+          if ! cmake --preset "${{ inputs.preset }}" "${args[@]}" > "$log" 2>&1; then
+            grep -E "CMake Error|error:" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "configure ok"
 
       - name: Build
         shell: bash
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          cmake --build --preset "${{ inputs.preset }}" --parallel
+          # Public repo: print diagnostics only, never compiler context lines
+          # (which would echo source code into public Actions logs).
+          log="$RUNNER_TEMP/build.log"
+          if ! cmake --build --preset "${{ inputs.preset }}" --parallel > "$log" 2>&1; then
+            grep -E "FAILED:|error:|CMake Error" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
         if: inputs.run_tests
@@ -120,8 +135,14 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset "${{ inputs.preset }}" --output-on-failure \
-            --repeat until-pass:2
+          log="$RUNNER_TEMP/test.log"
+          if ! ctest --preset "${{ inputs.preset }}" --output-on-failure \
+               --repeat until-pass:2 > "$log" 2>&1; then
+            grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
+              "$log" | head -20 >&2
+            exit 1
+          fi
+          tail -n 3 "$log"
 
   # Shared fetch/decrypt recipe for the non-Linux hosted runners. The
   # encrypted snapshot is content-addressed, so the filename check doubles as
@@ -175,16 +196,19 @@ jobs:
       - name: Fetch the encrypted source snapshot
         env:
           AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          CI_TOKEN: ${{ secrets.CI_FETCH_TOKEN }}
         run: |
           set -euo pipefail
           base="${{ vars.GITEA_URL }}/ci"
-          name="$(curl --fail --silent --show-error --max-time 60 "$base/latest.txt")"
+          name="$(curl --fail --silent --show-error --max-time 60 \
+            -H "X-CI-Token: $CI_TOKEN" "$base/latest.txt")"
           case "$name" in
             snapshot-*.age) ;;
             *) echo "unexpected snapshot name: $name" >&2; exit 1 ;;
           esac
           expect="${name#snapshot-}"; expect="${expect%.age}"
           curl --fail --silent --show-error --max-time 900 \
+            -H "X-CI-Token: $CI_TOKEN" \
             -o /tmp/main.tar.gz.age "$base/$name"
           actual="$(sha256sum /tmp/main.tar.gz.age | cut -d" " -f1)"
           if [ "$actual" != "$expect" ]; then
@@ -215,18 +239,28 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          cmake --preset windows-x64 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCLOUD_BUILD_GRAPHICS=OFF \
-            -DCLOUD_BUILD_SAMPLES=OFF \
-            -DCLOUD_BUILD_SCRIPTING=OFF \
-            -DCLOUD_BUILD_RUST_SAFETY=OFF
+          log="$RUNNER_TEMP/configure.log"
+          if ! cmake --preset windows-x64 \
+               -DCMAKE_BUILD_TYPE=Release \
+               -DCLOUD_BUILD_GRAPHICS=OFF \
+               -DCLOUD_BUILD_SAMPLES=OFF \
+               -DCLOUD_BUILD_SCRIPTING=OFF \
+               -DCLOUD_BUILD_RUST_SAFETY=OFF > "$log" 2>&1; then
+            grep -E "CMake Error|error:" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "configure ok"
 
       - name: Build
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          cmake --build --preset windows-x64 --parallel
+          log="$RUNNER_TEMP/build.log"
+          if ! cmake --build --preset windows-x64 --parallel > "$log" 2>&1; then
+            grep -E "FAILED:|error:|CMake Error" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
         if: inputs.run_tests
@@ -236,8 +270,14 @@ jobs:
           # One retry of only the failed test: the suite has a documented
           # ~1-in-6000 intermittent 0xc0000409 teardown crash on Windows
           # (ROADMAP Workstream G). A deterministic failure fails twice.
-          ctest --preset windows-x64 --output-on-failure \
-            || ctest --preset windows-x64 --output-on-failure --rerun-failed
+          log="$RUNNER_TEMP/test.log"
+          if ! (ctest --preset windows-x64 --output-on-failure \
+                || ctest --preset windows-x64 --output-on-failure --rerun-failed) > "$log" 2>&1; then
+            grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
+              "$log" | head -20 >&2
+            exit 1
+          fi
+          tail -n 3 "$log"
 
   macos:
     name: macos-arm64 / hosted
@@ -270,16 +310,19 @@ jobs:
       - name: Fetch the encrypted source snapshot
         env:
           AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
+          CI_TOKEN: ${{ secrets.CI_FETCH_TOKEN }}
         run: |
           set -euo pipefail
           base="${{ vars.GITEA_URL }}/ci"
-          name="$(curl --fail --silent --show-error --max-time 60 "$base/latest.txt")"
+          name="$(curl --fail --silent --show-error --max-time 60 \
+            -H "X-CI-Token: $CI_TOKEN" "$base/latest.txt")"
           case "$name" in
             snapshot-*.age) ;;
             *) echo "unexpected snapshot name: $name" >&2; exit 1 ;;
           esac
           expect="${name#snapshot-}"; expect="${expect%.age}"
           curl --fail --silent --show-error --max-time 900 \
+            -H "X-CI-Token: $CI_TOKEN" \
             -o /tmp/main.tar.gz.age "$base/$name"
           actual="$(shasum -a 256 /tmp/main.tar.gz.age | cut -d" " -f1)"
           if [ "$actual" != "$expect" ]; then
@@ -322,18 +365,34 @@ jobs:
                         SCRIPTVM AUDIO NET PARTICLES PHYSICS ECS SCENE ANIMATION; do
             args+=("-DCLOUD_${bridge}_RUST_BRIDGE=OFF")
           done
-          cmake --preset macos-universal "${args[@]}"
+          log="$RUNNER_TEMP/configure.log"
+          if ! cmake --preset macos-universal "${args[@]}" > "$log" 2>&1; then
+            grep -E "CMake Error|error:" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "configure ok"
 
       - name: Build
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          cmake --build --preset macos-universal --parallel
+          log="$RUNNER_TEMP/build.log"
+          if ! cmake --build --preset macos-universal --parallel > "$log" 2>&1; then
+            grep -E "FAILED:|error:|CMake Error" "$log" | head -20 >&2
+            exit 1
+          fi
+          echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
         if: inputs.run_tests
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
-          ctest --preset macos-universal --output-on-failure \
-            || ctest --preset macos-universal --output-on-failure --rerun-failed
+          log="$RUNNER_TEMP/test.log"
+          if ! (ctest --preset macos-universal --output-on-failure \
+                || ctest --preset macos-universal --output-on-failure --rerun-failed) > "$log" 2>&1; then
+            grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
+              "$log" | head -20 >&2
+            exit 1
+          fi
+          tail -n 3 "$log"
