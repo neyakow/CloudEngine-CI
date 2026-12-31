@@ -50,18 +50,25 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols \
             libegl1-mesa-dev libgles2-mesa-dev
 
-      - name: Fetch the private source tree
+      - name: Fetch the encrypted source snapshot
         env:
-          GITEA_TOKEN: ${{ secrets.GITEA_CI_TOKEN }}
+          AGE_KEY: ${{ secrets.AGE_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          url="${{ vars.GITEA_URL }}/gitops/CloudEngine/archive/main.tar.gz"
-          curl --fail --silent --show-error --max-time 300 \
-            -H "Authorization: token $GITEA_TOKEN" \
-            -o /tmp/source.tar.gz "$url"
+          sudo apt-get install -y -qq age >/dev/null
+          base="${{ vars.GITEA_URL }}/ci"
+          curl --fail --silent --show-error --max-time 600 \
+            -o /tmp/main.tar.gz.age "$base/main.tar.gz.age"
+          curl --fail --silent --show-error --max-time 60 \
+            -o /tmp/SHA256SUMS "$base/SHA256SUMS"
+          cd /tmp
+          sha256sum -c SHA256SUMS
+          printf '%s\n' "$AGE_KEY" > /tmp/age.key
+          chmod 600 /tmp/age.key
           mkdir -p "$RUNNER_TEMP/src"
-          tar -xzf /tmp/source.tar.gz -C "$RUNNER_TEMP/src" --strip-components=1
-          rm -f /tmp/source.tar.gz
+          age -d -i /tmp/age.key /tmp/main.tar.gz.age \
+            | tar -xz -C "$RUNNER_TEMP/src" --strip-components=1
+          shred -u /tmp/age.key /tmp/main.tar.gz.age
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
       - name: Materialise a git checkout (policy gates expect one)
