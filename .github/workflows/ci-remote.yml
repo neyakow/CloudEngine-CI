@@ -145,8 +145,11 @@ jobs:
           curl --fail --silent --show-error -L \
             -o "$RUNNER_TEMP/age.zip" \
             https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-windows-amd64.zip
-          unzip -q -o "$RUNNER_TEMP/age.zip" -d "$RUNNER_TEMP/age" age/age.exe 2>/dev/null \
-            || tar -xf "$RUNNER_TEMP/age.zip" -C "$RUNNER_TEMP/age" age/age.exe
+          # GNU tar on Git Bash treats "D:\..." in -C as a remote host;
+          # --force-local keeps it local, PowerShell is the fallback.
+          (cd "$RUNNER_TEMP/age" && tar --force-local -xf "$RUNNER_TEMP/age.zip" age/age.exe) 2>/dev/null \
+            || powershell.exe -NoProfile -Command \
+                 "Expand-Archive -Force -Path '$RUNNER_TEMP/age.zip' -DestinationPath '$RUNNER_TEMP/age'"
           echo "$RUNNER_TEMP/age/age" >> "$GITHUB_PATH"
           rm -f "$RUNNER_TEMP/age.zip"
 
