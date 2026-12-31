@@ -257,7 +257,9 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if rustup toolchain install 1.99.1 --profile minimal --component clippy; then
+            # rust-toolchain.toml pins both clippy and rustfmt; warm them both
+            # so cargo never downloads components mid-build on a flaky runner.
+            if rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt; then
               exit 0
             fi
             echo "rustup attempt $attempt failed; retrying" >&2
