@@ -57,12 +57,19 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y -qq age >/dev/null
           base="${{ vars.GITEA_URL }}/ci"
+          name="$(curl --fail --silent --show-error --max-time 60 "$base/latest.txt")"
+          case "$name" in
+            snapshot-*.age) ;;
+            *) echo "unexpected snapshot name: $name" >&2; exit 1 ;;
+          esac
+          expect="${name#snapshot-}"; expect="${expect%.age}"
           curl --fail --silent --show-error --max-time 600 \
-            -o /tmp/main.tar.gz.age "$base/main.tar.gz.age"
-          curl --fail --silent --show-error --max-time 60 \
-            -o /tmp/SHA256SUMS "$base/SHA256SUMS"
-          cd /tmp
-          sha256sum -c SHA256SUMS
+            -o /tmp/main.tar.gz.age "$base/$name"
+          actual="$(sha256sum /tmp/main.tar.gz.age | cut -d" " -f1)"
+          if [ "$actual" != "$expect" ]; then
+            echo "checksum mismatch: $actual != $expect" >&2
+            exit 1
+          fi
           printf '%s\n' "$AGE_KEY" > /tmp/age.key
           chmod 600 /tmp/age.key
           mkdir -p "$RUNNER_TEMP/src"
