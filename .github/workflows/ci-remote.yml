@@ -175,8 +175,10 @@ jobs:
           printf '%s\n' "$AGE_KEY" > /tmp/age.key
           chmod 600 /tmp/age.key
           mkdir -p "$RUNNER_TEMP/src"
-          age -d -i /tmp/age.key /tmp/main.tar.gz.age \
-            | tar --force-local -xz -C "$RUNNER_TEMP/src" --strip-components=1
+          # cd instead of tar -C: MSYS rewrites "D:\..." into a remote-host
+          # spec on Git Bash tar even with --force-local.
+          (cd "$RUNNER_TEMP/src" && age -d -i /tmp/age.key /tmp/main.tar.gz.age \
+            | tar -xz --strip-components=1)
           rm -f /tmp/age.key /tmp/main.tar.gz.age
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
