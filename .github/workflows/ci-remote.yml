@@ -64,6 +64,16 @@ jobs:
           rm -f /tmp/source.tar.gz
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
+      - name: Materialise a git checkout (policy gates expect one)
+        run: |
+          set -euo pipefail
+          cd "$SOURCE_DIR"
+          git init -q -b main
+          git config user.email ci@example.invalid
+          git config user.name ci
+          git add -A
+          git commit -qm "remote CI source snapshot"
+
       - name: Configure
         shell: bash
         run: |
