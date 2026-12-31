@@ -145,7 +145,8 @@ jobs:
           curl --fail --silent --show-error -L \
             -o "$RUNNER_TEMP/age.zip" \
             https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-windows-amd64.zip
-          unzip -q -o "$RUNNER_TEMP/age.zip" -d "$RUNNER_TEMP/age" age/age.exe
+          unzip -q -o "$RUNNER_TEMP/age.zip" -d "$RUNNER_TEMP/age" age/age.exe 2>/dev/null \
+            || tar -xf "$RUNNER_TEMP/age.zip" -C "$RUNNER_TEMP/age" age/age.exe
           echo "$RUNNER_TEMP/age/age" >> "$GITHUB_PATH"
           rm -f "$RUNNER_TEMP/age.zip"
 
@@ -173,7 +174,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src"
           age -d -i /tmp/age.key /tmp/main.tar.gz.age \
             | tar -xz -C "$RUNNER_TEMP/src" --strip-components=1
-          shred -u /tmp/age.key /tmp/main.tar.gz.age
+          rm -f /tmp/age.key /tmp/main.tar.gz.age
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
       - name: Materialise a git checkout (policy gates expect one)
@@ -247,7 +248,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src"
           age -d -i /tmp/age.key /tmp/main.tar.gz.age \
             | tar -xz -C "$RUNNER_TEMP/src" --strip-components=1
-          shred -u /tmp/age.key /tmp/main.tar.gz.age
+          rm -f /tmp/age.key /tmp/main.tar.gz.age
           echo "SOURCE_DIR=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
 
       - name: Materialise a git checkout (policy gates expect one)
