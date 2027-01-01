@@ -31,6 +31,10 @@ on:
         description: "One-off: include raw FAIL lines in public logs (may echo source expressions)"
         type: boolean
         default: false
+  # Fired by the Gitea push webhook with the commit SHA only - no source code
+  # ever travels to GitHub. Builds all three platforms on every push.
+  repository_dispatch:
+    types: [gitea-push]
 
 permissions:
   contents: read
@@ -44,7 +48,7 @@ env:
 
 jobs:
   linux:
-    name: ${{ inputs.preset }} / hosted ubuntu
+    name: ${{ inputs.preset || 'headless' }} / hosted ubuntu
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -109,11 +113,11 @@ jobs:
           set -euo pipefail
           cd "$SOURCE_DIR"
           args=(-DCMAKE_BUILD_PARALLEL_LEVEL=4)
-          if [ "${{ inputs.preset }}" = "linux-x64" ]; then
+          if [ "${{ inputs.preset || 'headless' }}" = "linux-x64" ]; then
             args+=(-DCLOUD_BUILD_SCRIPTING=OFF -DCLOUD_BUILD_SDK_EXPORT=ON)
           fi
           log="$RUNNER_TEMP/configure.log"
-          if ! cmake --preset "${{ inputs.preset }}" "${args[@]}" > "$log" 2>&1; then
+          if ! cmake --preset "${{ inputs.preset || 'headless' }}" "${args[@]}" > "$log" 2>&1; then
             grep -E "CMake Error|error:" "$log" | head -20 >&2
             exit 1
           fi
@@ -127,20 +131,20 @@ jobs:
           # Public repo: print diagnostics only, never compiler context lines
           # (which would echo source code into public Actions logs).
           log="$RUNNER_TEMP/build.log"
-          if ! cmake --build --preset "${{ inputs.preset }}" --parallel > "$log" 2>&1; then
+          if ! cmake --build --preset "${{ inputs.preset || 'headless' }}" --parallel > "$log" 2>&1; then
             grep -E "FAILED:|error:|CMake Error" "$log" | head -20 >&2
             exit 1
           fi
           echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
-        if: inputs.run_tests
+        if: ${{ github.event_name == 'repository_dispatch' || inputs.run_tests }}
         shell: bash
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
           log="$RUNNER_TEMP/test.log"
-          if ! ctest --preset "${{ inputs.preset }}" --output-on-failure \
+          if ! ctest --preset "${{ inputs.preset || 'headless' }}" --output-on-failure \
                --repeat until-pass:2 > "$log" 2>&1; then
             grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
               "$log" | head -20 >&2
@@ -156,7 +160,7 @@ jobs:
   # the integrity check; the age identity lives in the repo secret.
   windows:
     name: windows-x64 / hosted
-    if: inputs.run_windows
+    if: ${{ github.event_name == 'repository_dispatch' || inputs.run_windows }}
     runs-on: windows-latest
     timeout-minutes: 150
     defaults:
@@ -270,7 +274,7 @@ jobs:
           echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
-        if: inputs.run_tests
+        if: ${{ github.event_name == 'repository_dispatch' || inputs.run_tests }}
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
@@ -291,7 +295,7 @@ jobs:
 
   macos:
     name: macos-arm64 / hosted
-    if: inputs.run_macos
+    if: ${{ github.event_name == 'repository_dispatch' || inputs.run_macos }}
     runs-on: macos-latest
     timeout-minutes: 150
     env:
@@ -394,7 +398,7 @@ jobs:
           echo "build ok ($(wc -l < "$log") lines)"
 
       - name: Test
-        if: inputs.run_tests
+        if: ${{ github.event_name == 'repository_dispatch' || inputs.run_tests }}
         run: |
           set -euo pipefail
           cd "$SOURCE_DIR"
