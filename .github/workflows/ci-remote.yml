@@ -27,6 +27,10 @@ on:
         description: "Also build/test on a hosted macOS runner"
         type: boolean
         default: false
+      debug_failures:
+        description: "One-off: include raw FAIL lines in public logs (may echo source expressions)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -140,6 +144,9 @@ jobs:
                --repeat until-pass:2 > "$log" 2>&1; then
             grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
               "$log" | head -20 >&2
+            if [ "${{ inputs.debug_failures }}" = "true" ]; then
+              grep -E "FAIL |error:" "$log" | head -20 >&2 || true
+            fi
             exit 1
           fi
           tail -n 3 "$log"
@@ -275,6 +282,9 @@ jobs:
                 || ctest --preset windows-x64 --output-on-failure --rerun-failed) > "$log" 2>&1; then
             grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
               "$log" | head -20 >&2
+            if [ "${{ inputs.debug_failures }}" = "true" ]; then
+              grep -E "FAIL |error:" "$log" | head -20 >&2 || true
+            fi
             exit 1
           fi
           tail -n 3 "$log"
@@ -393,6 +403,9 @@ jobs:
                 || ctest --preset macos-universal --output-on-failure --rerun-failed) > "$log" 2>&1; then
             grep -E "The following tests FAILED|Test #.*Failed|tests passed,|Errors while running CTest" \
               "$log" | head -20 >&2
+            if [ "${{ inputs.debug_failures }}" = "true" ]; then
+              grep -E "FAIL |error:" "$log" | head -20 >&2 || true
+            fi
             exit 1
           fi
           tail -n 3 "$log"
